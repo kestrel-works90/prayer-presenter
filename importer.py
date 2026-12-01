@@ -254,8 +254,10 @@ def slide_jumps(slide, order):
 
 
 def attach_jumps(rows, jumps):
-    """Give each jump button to the row that carries its text; unmatched buttons become review rows with the jump kept."""
+    """Give each jump button to the row that carries its text; unmatched buttons become review rows with the jump kept.
+    Textless nav buttons (bare arrows/home icons on every slide) are skipped: they carry no name to show or match."""
     for text, tg in jumps:
+        if not text.strip(): continue
         hit = None
         if text:
             words = set(text.split())

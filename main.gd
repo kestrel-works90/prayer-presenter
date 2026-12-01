@@ -244,17 +244,17 @@ func _ready():
 		var jn = 0; var jr = null
 		for d in data:
 			if d.has("jumps"): jn += 1
-			if jr == null and typeof(d.get("src", null)) == TYPE_DICTIONARY and int(d["src"].get("slide", -1)) == 37 and d.has("jumps"): jr = d
-		print("JUMP rows=", jn, " slide37=", jr != null and str(jr.get("jumps", [])), " pages=", pages.size())
-		var p37 = _page_of_slide(str(jr["src"]["file"]) if jr != null else "", 37)
-		print("JUMP page_of_37=", p37, " page_of_22=", _page_of_slide(str(jr["src"]["file"]), 22), " page_of_24=", _page_of_slide(str(jr["src"]["file"]), 24))
+			if jr == null and typeof(d.get("src", null)) == TYPE_DICTIONARY and d.has("jumps") and d.get("role", "") != "review": jr = d
+		print("JUMP rows=", jn, " first=", jr != null and str(jr.get("jumps", [])), " slide=", jr != null and str(jr["src"].get("slide", -1)), " pages=", pages.size())
+		var p37 = _page_of_slide(str(jr["src"]["file"]) if jr != null else "", int(jr["src"]["slide"]) if jr != null else -1)
+		print("JUMP page_of_src=", p37)
 		if p37 >= 0:
 			page = p37; _render()
 			await get_tree().process_frame; await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("/tmp/jump_before.png")
 			print("JUMP page rects=", _jumps.size(), " page=", page)
-			_jump_click({"file": str(jr["src"]["file"]), "jumps": [22]})
+			_jump_click({"file": str(jr["src"]["file"]), "jumps": [jr["jumps"][0]]})
 			await get_tree().process_frame; await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("/tmp/jump_after.png")
