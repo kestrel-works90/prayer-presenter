@@ -1,0 +1,411 @@
+[
+ {
+  "folder": "05",
+  "name": "Nativity (29 Kiahk)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    4,
+    29
+   ],
+   "to": [
+    4,
+    29
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "04",
+  "name": "Paramoun of Nativity (28 Kiahk)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    4,
+    28
+   ],
+   "to": [
+    4,
+    28
+   ]
+  },
+  "confirmed": false,
+  "date_source": "https://katameros.app/en/feasts/",
+  "note": " Calendar anchor checked; full folder range/observance not externally verified."
+ },
+ {
+  "folder": "06",
+  "name": "Nativity to Circumcision",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    4,
+    30
+   ],
+   "to": [
+    5,
+    5
+   ]
+  },
+  "confirmed": false,
+  "date_source": "",
+  "note": "30 Kiahk to 5 Toba from the deck folder name 'from Nativity to Circumcision'"
+ },
+ {
+  "folder": "07",
+  "name": "Circumcision (6 Toba)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    5,
+    6
+   ],
+   "to": [
+    5,
+    6
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "08",
+  "name": "Paramoun of Epiphany",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    5,
+    10
+   ],
+   "to": [
+    5,
+    10
+   ]
+  },
+  "confirmed": false,
+  "date_source": "https://katameros.app/en/feasts/",
+  "note": " Calendar anchor checked; full folder range/observance not externally verified."
+ },
+ {
+  "folder": "09",
+  "name": "Epiphany",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    5,
+    11
+   ],
+   "to": [
+    5,
+    11
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "10",
+  "name": "Wedding at Cana (13 Toba)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    5,
+    13
+   ],
+   "to": [
+    5,
+    13
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "03",
+  "name": "Kiahk",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    4,
+    1
+   ],
+   "to": [
+    4,
+    27
+   ]
+  },
+  "confirmed": false,
+  "date_source": "",
+  "note": "Kiahk month 1-27; deck folder name, no external source checked"
+ },
+ {
+  "folder": "01",
+  "name": "Nayrouz to 16 Tout",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    1,
+    1
+   ],
+   "to": [
+    1,
+    16
+   ]
+  },
+  "confirmed": false,
+  "date_source": "https://copticchurch.net/synaxarium/all/en",
+  "note": " Calendar anchor checked; full folder range/observance not externally verified."
+ },
+ {
+  "folder": "02",
+  "name": "Feast of the Cross (17-19 Tout, and 10 Baramhat)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    1,
+    17
+   ],
+   "to": [
+    1,
+    19
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "12",
+  "name": "Presentation in the Temple (8 Amshir)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    6,
+    8
+   ],
+   "to": [
+    6,
+    8
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "13",
+  "name": "Annunciation (29 Baramhat)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    7,
+    29
+   ],
+   "to": [
+    7,
+    29
+   ]
+  },
+  "confirmed": false,
+  "date_source": "https://katameros.app/en/feasts/",
+  "note": " Calendar anchor checked; full folder range/observance not externally verified."
+ },
+ {
+  "folder": "19",
+  "name": "Entry into Egypt (24 Bashans)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    9,
+    24
+   ],
+   "to": [
+    9,
+    24
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "21",
+  "name": "Feast of the Apostles (5 Abib)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    11,
+    5
+   ],
+   "to": [
+    11,
+    5
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "22",
+  "name": "Transfiguration (13 Mesra)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    12,
+    13
+   ],
+   "to": [
+    12,
+    13
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "14",
+  "name": "Holy Week (Palm Sunday to Holy Saturday)",
+  "rule": {
+   "type": "easter",
+   "ranges": [
+    [
+     -7,
+     -1
+    ]
+   ]
+  },
+  "confirmed": false,
+  "date_source": "https://katameros.app/en/feasts/",
+  "note": " Calendar anchor checked; full folder range/observance not externally verified."
+ },
+ {
+  "folder": "15",
+  "name": "Resurrection",
+  "rule": {
+   "type": "easter",
+   "ranges": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/",
+  "note": "Feast of Pascha day only"
+ },
+ {
+  "folder": "17",
+  "name": "Ascension",
+  "rule": {
+   "type": "easter",
+   "ranges": [
+    [
+     39,
+     39
+    ]
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "18",
+  "name": "Pentecost",
+  "rule": {
+   "type": "easter",
+   "ranges": [
+    [
+     49,
+     49
+    ]
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "16",
+  "name": "Fifty days (Resurrection to Ascension)",
+  "rule": {
+   "type": "easter",
+   "ranges": [
+    [
+     1,
+     38
+    ],
+    [
+     40,
+     48
+    ]
+   ]
+  },
+  "confirmed": false,
+  "date_source": "https://mvwcopts.ca/coptic-orthodox/coptic-feasts-fasts/",
+  "note": "Holy Fifty Days, Easter to Pentecost (source), minus the Ascension and Pentecost days which have their own folders Calendar anchor checked; full folder range/observance not externally verified."
+ },
+ {
+  "folder": "11",
+  "name": "Nineveh fast and Great Lent",
+  "rule": {
+   "type": "easter",
+   "ranges": [
+    [
+     -69,
+     -66
+    ],
+    [
+     -55,
+     -8
+    ]
+   ]
+  },
+  "confirmed": false,
+  "date_source": "https://katameros.app/en/feasts/",
+  "note": " Calendar anchor checked; full folder range/observance not externally verified."
+ },
+ {
+  "folder": "20",
+  "name": "Apostles fast",
+  "rule": {
+   "type": "easter_to_coptic",
+   "from": 50,
+   "to": [
+    11,
+    4
+   ]
+  },
+  "confirmed": true,
+  "date_source": "https://katameros.app/en/feasts/"
+ },
+ {
+  "folder": "23",
+  "name": "Monthly commemoration (29th of the Coptic month)",
+  "rule": {
+   "type": "monthly",
+   "day": 29,
+   "except_months": [
+    5,
+    6
+   ]
+  },
+  "confirmed": false,
+  "date_source": "https://mvwcopts.ca/coptic-orthodox/coptic-feasts-fasts/",
+  "note": "29th of each month except Toba and Amshir, from the deck folder name (mvwcopts lists 'every Coptic month')"
+ },
+ {
+  "folder": "02",
+  "name": "Feast of the Cross (10 Baramhat)",
+  "rule": {
+   "type": "coptic",
+   "from": [
+    7,
+    10
+   ],
+   "to": [
+    7,
+    10
+   ]
+  },
+  "date_source": "https://katameros.app/en/feasts/",
+  "confirmed": true
+ }
+]

@@ -1,0 +1,26 @@
+[
+ {
+  "role": "title",
+  "color": "",
+  "label": "",
+  "cop": "",
+  "mo": "",
+  "ar": "حزمة تجريبية",
+  "en": "",
+  "conf": "ok",
+  "src": {"file": "sample", "slide": 1},
+  "key": "sample|1|0"
+ },
+ {
+  "role": "plain",
+  "color": "",
+  "label": "الكاهن:",
+  "cop": "",
+  "mo": "نص تجريبي في عمود الحروف",
+  "ar": "نص تجريبي في العمود العربي",
+  "en": "",
+  "conf": "ok",
+  "src": {"file": "sample", "slide": 1},
+  "key": "sample|1|1"
+ }
+]
