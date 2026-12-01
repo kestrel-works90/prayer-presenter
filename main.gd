@@ -49,6 +49,7 @@ var drag_x0 = 0.0
 var drag_r0 = 0.5
 var drag_f = 1.0
 var _divs = []
+var _jumps = []   # clickable hymn-jump buttons on the current page: {node, jumps}
 var args = []
 const MARGIN = 28.0
 const FOOTER = 34.0   # reserved strip for the page counter
@@ -237,6 +238,27 @@ func _ready():
 		await get_tree().process_frame; await get_tree().process_frame
 		print("KBD saved=", JSON.stringify(corrections))
 		print("KBD settings=", FileAccess.get_file_as_string("user://settings.json") if FileAccess.file_exists("user://settings.json") else "(none)")
+		get_tree().quit(); return
+	if "--jumptest" in args:
+		while _pg_pending: await get_tree().process_frame
+		var jn = 0; var jr = null
+		for d in data:
+			if d.has("jumps"): jn += 1
+			if jr == null and typeof(d.get("src", null)) == TYPE_DICTIONARY and int(d["src"].get("slide", -1)) == 37 and d.has("jumps"): jr = d
+		print("JUMP rows=", jn, " slide37=", jr != null and str(jr.get("jumps", [])), " pages=", pages.size())
+		var p37 = _page_of_slide(str(jr["src"]["file"]) if jr != null else "", 37)
+		print("JUMP page_of_37=", p37, " page_of_22=", _page_of_slide(str(jr["src"]["file"]), 22), " page_of_24=", _page_of_slide(str(jr["src"]["file"]), 24))
+		if p37 >= 0:
+			page = p37; _render()
+			await get_tree().process_frame; await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/jump_before.png")
+			print("JUMP page rects=", _jumps.size(), " page=", page)
+			_jump_click({"file": str(jr["src"]["file"]), "jumps": [22]})
+			await get_tree().process_frame; await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/jump_after.png")
+			print("JUMP after page=", page)
 		get_tree().quit(); return
 	if "--kbdshot" in args:
 		_edit_row(int(args[args.find("--kbdshot") + 1]))
@@ -518,7 +540,9 @@ func _input(e):
 				else:
 					drag_key = hit.key; drag_x0 = e.position.x; drag_r0 = hit.ratio; drag_f = hit.f
 			elif not edit_mode and not _op_windows_open():
-				_go(1)   # a plain left click on the page moves to the next page, as PowerPoint does
+				var j = _jump_hit(e.position)
+				if j != null: _jump_click(j)
+				else: _go(1)   # a plain left click on the page moves to the next page, as PowerPoint does
 		elif drag_key != "":
 			drag_key = ""; _save_dividers(); _repaginate()
 	if e is InputEventMouseMotion:
@@ -526,7 +550,7 @@ func _input(e):
 			rowratio[drag_key] = clamp(drag_r0 + (e.position.x - drag_x0) / (drag_f * _colw_total()), 0.2, 0.8)
 			_render()
 		else:
-			Input.set_default_cursor_shape(Input.CURSOR_HSPLIT if _div_hit(e.position) != null else Input.CURSOR_ARROW)
+			Input.set_default_cursor_shape(Input.CURSOR_HSPLIT if _div_hit(e.position) != null else (Input.CURSOR_POINTING_HAND if _jump_hit(e.position) != null else Input.CURSOR_ARROW))
 
 func _go(d):
 	if pages.is_empty(): return
@@ -558,6 +582,43 @@ func _div_hit(pos):
 			var rc = d.sep.get_global_rect()
 			if abs(pos.x - (rc.position.x + rc.size.x * 0.5)) < 18.0 and pos.y >= rc.position.y - 4.0 and pos.y <= rc.end.y + 4.0: return d
 	return null
+func _jump_hit(pos):
+	for j in _jumps:
+		if is_instance_valid(j.node) and j.node.is_inside_tree() and j.node.get_global_rect().grow(4.0).has_point(pos): return j
+	return null
+func _page_of_slide(file, n):   # first page that shows a row from this source slide
+	var best = -1
+	for i in data.size():
+		var sr = data[i].get("src", {})
+		if typeof(sr) == TYPE_DICTIONARY and str(sr.get("file", "")) == file and int(sr.get("slide", -1)) == n and data[i].get("role", "") != "review":
+			best = i; break
+	if best < 0: return -1
+	for p in pages.size():
+		for pr in pages[p]:
+			if pr.src == best: return p
+	# the row exists but is not on any page (empty text): take the page of the nearest shown row before it
+	for p in range(pages.size() - 1, -1, -1):
+		for pr in pages[p]:
+			if pr.src < best: return p
+	return -1
+func _jump_to(file, n):
+	var p = _page_of_slide(file, n)
+	if p >= 0: page = p; _render()
+func _jump_click(j):
+	var tg = j["jumps"]
+	if tg.size() == 1: _jump_to(j["file"], int(tg[0])); return
+	var pm = PopupMenu.new()
+	for n in tg:   # label each target with the first text of its slide
+		var lbl = T("Slide") + " " + str(n)
+		for d in data:
+			var sr = d.get("src", {})
+			if typeof(sr) == TYPE_DICTIONARY and str(sr.get("file", "")) == j["file"] and int(sr.get("slide", -1)) == int(n):
+				var t2 = str(d.get("ar", "")).strip_edges().substr(0, 40)
+				if t2 != "": lbl = t2
+				break
+		pm.add_item(lbl, int(n))
+	pm.id_pressed.connect(func(id): _jump_to(j["file"], id); pm.queue_free())
+	add_child(pm); pm.popup(Rect2(get_viewport().get_mouse_position(), Vector2(1, 1)))
 var auto_split = true
 var align_slide = true   # rows of one slide share a divider and one label position; off = every row decides alone
 var _fast_tokens = {}
@@ -818,7 +879,7 @@ func _render():
 	var wd = _widths(); var v = VBoxContainer.new(); v.add_theme_constant_override("separation", 6)
 	v.position = Vector2(MARGIN, MARGIN + 20); v.size = Vector2(size.x - 2 * MARGIN, size.y - 2 * MARGIN - 30 - FOOTER); v.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_child(v)
-	_divs = []
+	_divs = []; _jumps = []
 	for r in pages[page]:
 		var col = _rcol(r)
 		wd = _wd_r(r)
@@ -842,9 +903,14 @@ func _render():
 			pc2.add_theme_stylebox_override("panel", sb2); pc2.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			var hb2 = HBoxContainer.new(); hb2.add_theme_constant_override("separation", 10)
 			var txt2 = str(r.ar).strip_edges(); var rest = txt2.substr(3).strip_edges()
-			hb2.add_child(_mk("لحن", "ar", 0.0, AMBER))
-			if rest != "": hb2.add_child(_mk(rest, "ar", 0.0, Color.WHITE))
-			pc2.add_child(hb2); v.add_child(pc2); continue
+			var hl = _mk("لحن", "ar", 0.0, AMBER); hl.autowrap_mode = TextServer.AUTOWRAP_OFF; hl.custom_minimum_size.x = _tw("لحن", "ar", _fs("ar")) + 8; hb2.add_child(hl)
+			if rest != "":
+				var rl2 = _mk(rest, "ar", 0.0, Color.WHITE); rl2.autowrap_mode = TextServer.AUTOWRAP_OFF; rl2.custom_minimum_size.x = _tw(rest, "ar", _fs("ar")) + 8; hb2.add_child(rl2)
+			pc2.add_child(hb2); v.add_child(pc2)
+			if r.has("jumps") and r["jumps"].size() > 0:
+				pc2.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+				_jumps.append({"node": pc2, "jumps": r["jumps"], "file": str(r.get("gsrc", {}).get("file", ""))})
+			continue
 		var rv = VBoxContainer.new(); rv.add_theme_constant_override("separation", 0)
 		if edit_mode and r.get("conf", "ok") == "check":   # operator-only marker, zero layout size
 			var mk = Control.new(); var bar2 = ColorRect.new(); bar2.color = Color("FFC000"); bar2.position = Vector2(-4, 4); bar2.size = Vector2(6, 46); mk.add_child(bar2); rv.add_child(mk)
@@ -1189,6 +1255,9 @@ func _tidy_rows(rows):
 		var arx = str(r.get("ar", "")).strip_edges()
 		if arx.begins_with("لحن") and str(r.get("mo", "")).strip_edges() == "":
 			r["hymn"] = true   # a link button in the deck, not a label: kept in the review bucket until jumps are imported
+		if r.has("jumps") and str(r.get("why", "")).begins_with("unplaced"):
+			r["role"] = "plain"; r.erase("why"); r["conf"] = "ok"   # a deck jump button is placed text: show it as a button
+		if r.has("jumps") and r.get("role", "") != "review": r["hymn"] = true   # imported slide-jump button: draw it as a clickable box
 		# A short Arabic-only instruction line is a rubric heading in the deck ("... قائلاً:").
 		elif str(r.get("mo", "")).strip_edges() == "" and str(r.get("cop", "")).strip_edges() == "" and arx.ends_with(":") and arx.length() <= 120 and str(r.get("role", "")) != "title":
 			r["rub"] = true

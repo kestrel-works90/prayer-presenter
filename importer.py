@@ -232,8 +232,47 @@ def unplaced_rows(slide, rows):
     return out
 
 
+def slide_jumps(slide, order):
+    """Clickable slide-jump buttons in the deck (PowerPoint hlinksldjump): list of (shape_text, [target slide numbers]).
+    Reads only the shape XML and the slide's own rels; never follows external links."""
+    out = []
+    for sh in slide.shapes:
+        try: xml = sh._element.xml
+        except Exception: continue
+        if "hlinksldjump" not in xml.lower(): continue
+        ids = re.findall(r'r:id="([^"]+)"[^>]*action="ppaction://hlinksldjump"', xml) + re.findall(r'action="ppaction://hlinksldjump"[^>]*r:id="([^"]+)"', xml)
+        tg = []
+        for rid in ids:
+            rel = slide.part.rels.get(rid)
+            if rel is None or rel.is_external: continue
+            tgt = order.get(str(rel.target_part.partname))
+            if tgt is not None and tgt not in tg: tg.append(tgt)
+        if tg:
+            text = clean(sh.text_frame.text) if sh.has_text_frame else ""
+            out.append((text, tg))
+    return out
+
+
+def attach_jumps(rows, jumps):
+    """Give each jump button to the row that carries its text; unmatched buttons become review rows with the jump kept."""
+    for text, tg in jumps:
+        hit = None
+        if text:
+            words = set(text.split())
+            for r in rows:
+                fields = str(r.get("ar", "")) + "\n" + str(r.get("mo", "")) + "\n" + str(r.get("cop", "")) + "\n" + str(r.get("label", ""))
+                if text in fields or (words and words <= set(fields.split())):
+                    hit = r; break
+        if hit is None:
+            hit = {"role": "review", "color": "", "label": "", "cop": "", "mo": "", "ar": text, "en": "", "conf": "check", "why": "jump_button"}
+            rows.append(hit)
+        hit["jumps"] = sorted(set(hit.get("jumps", []) + tg))
+
+
 def import_pptx(path, only_slides=None):
     prs = Presentation(path); W, H = prs.slide_width, prs.slide_height
+    order = {}
+    for i, s in enumerate(prs.slides, 1): order[str(s.part.partname)] = i
     res = []
     for i, s in enumerate(prs.slides, 1):
         if only_slides and i not in only_slides: continue
@@ -256,6 +295,8 @@ def import_pptx(path, only_slides=None):
             if not rows or all(not (r["ar"] or r["mo"] or r["cop"]) for r in rows):
                 rows = plain_rows(list(s.shapes))
         rows += unplaced_rows(s, rows)
+        jmps = slide_jumps(s, order)
+        if jmps: attach_jumps(rows, jmps)
         for k, r in enumerate(rows):
             r["src"] = {"file": os.path.basename(path), "slide": i}
             r["key"] = "%s|%d|%d" % (os.path.basename(path), i, k)
