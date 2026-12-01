@@ -16,3 +16,9 @@ All bundled fonts are under the SIL Open Font License 1.1. The licence texts are
 
 ## Legacy CS fonts
 No CS (Coptic Font Standard) font is bundled. The library keeps the original CS-encoded text (field `cop`) as data, plus a Unicode conversion (`cop_u`, made by cs2u.py). The "legacy" face in Settings draws the old text with a CS font already installed on your computer.
+
+## v0.46 glyph patch (Dec 1, 2026)
+To match the liturgical letter-shape reference (copticforall.com Level-1 summary), four glyphs in CSUAvvaShenouda-Regular.ttf were adjusted:
+- Ghamma (U+2C84/U+2C85) and Yota (U+2C92/U+2C93): outlines replaced with the reference shapes, scaled to this font's cap height / x-height.
+- Sou (U+2C8A/U+2C8B): a flat bar was added above the letter (the reference's wavy top stroke is rendered as the flat bar used in church books).
+All other letters unchanged. The presenter and both on-screen keyboards use this font, so the patch applies everywhere Coptic is shown.
