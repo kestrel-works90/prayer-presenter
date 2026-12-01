@@ -2,6 +2,27 @@ extends Control
 const Cal = preload("res://calendar.gd")
 const ROLE_COL = {"priest": Color("FFFFFF"), "deacon": Color("CCECFF"), "people": Color("FFFF99"), "title": Color("000000"), "plain": Color("FFFFFF")}
 const AMBER = Color("FFC000")
+
+# Coptic keyboard: physical QWERTY layer and on-screen panel, matching the Gboard Coptic
+# layout the user sent (row 1 ⲑⲱⲉⲣⲧⲯⲩⲓⲟⲡⲝϣ, row 2 ⲁϭⲇϥⲅⲏϫⲕⲗϯϩϧ, row 3 ⲍⲭⲥⲫⲃⲛⲙⲋ + jinkim).
+# The last two keys of rows 1-2 sit on the punctuation keys: [ ] ; ' \ and , . on row 3.
+class CopEdit extends TextEdit:
+	const JINKIM = "\u0300"   # combining grave accent, the jinkim key
+	const KEYMAP = {
+		KEY_Q: "ⲑ", KEY_W: "ⲱ", KEY_E: "ⲉ", KEY_R: "ⲣ", KEY_T: "ⲧ", KEY_Y: "ⲯ", KEY_U: "ⲩ", KEY_I: "ⲓ", KEY_O: "ⲟ", KEY_P: "ⲡ", KEY_BRACKETLEFT: "ⲝ", KEY_BRACKETRIGHT: "ϣ",
+		KEY_A: "ⲁ", KEY_S: "ϭ", KEY_D: "ⲇ", KEY_F: "ϥ", KEY_G: "ⲅ", KEY_H: "ⲏ", KEY_J: "ϫ", KEY_K: "ⲕ", KEY_L: "ⲗ", KEY_SEMICOLON: "ϯ", KEY_APOSTROPHE: "ϩ", KEY_BACKSLASH: "ϧ",
+		KEY_Z: "ⲍ", KEY_X: "ⲭ", KEY_C: "ⲥ", KEY_V: "ⲫ", KEY_B: "ⲃ", KEY_N: "ⲛ", KEY_M: "ⲙ", KEY_COMMA: "ⲋ", KEY_PERIOD: JINKIM,
+	}
+	const UPPER = {"ⲑ": "Ⲑ", "ⲱ": "Ⲱ", "ⲉ": "Ⲉ", "ⲣ": "Ⲣ", "ⲧ": "Ⲧ", "ⲯ": "Ⲯ", "ⲩ": "Ⲩ", "ⲓ": "Ⲓ", "ⲟ": "Ⲟ", "ⲡ": "Ⲡ", "ⲝ": "Ⲝ", "ϣ": "Ϣ", "ⲁ": "Ⲁ", "ϭ": "Ϭ", "ⲇ": "Ⲇ", "ϥ": "Ϥ", "ⲅ": "Ⲅ", "ⲏ": "Ⲏ", "ϫ": "Ϫ", "ⲕ": "Ⲕ", "ⲗ": "Ⲗ", "ϯ": "Ϯ", "ϩ": "Ϩ", "ϧ": "Ϧ", "ⲍ": "Ⲍ", "ⲭ": "Ⲭ", "ⲥ": "Ⲥ", "ⲫ": "Ⲫ", "ⲃ": "Ⲃ", "ⲛ": "Ⲛ", "ⲙ": "Ⲙ", "ⲋ": "Ⲋ"}
+	const PANEL_ROWS = [["ⲑ", "ⲱ", "ⲉ", "ⲣ", "ⲧ", "ⲯ", "ⲩ", "ⲓ", "ⲟ", "ⲡ", "ⲝ", "ϣ"], ["ⲁ", "ϭ", "ⲇ", "ϥ", "ⲅ", "ⲏ", "ϫ", "ⲕ", "ⲗ", "ϯ", "ϩ", "ϧ"], ["ⲍ", "ⲭ", "ⲥ", "ⲫ", "ⲃ", "ⲛ", "ⲙ", "ⲋ"]]
+	var kbd_on = true
+	func _gui_input(e):
+		if not kbd_on: return
+		if e is InputEventKey and e.pressed and not e.echo and not e.ctrl_pressed and not e.alt_pressed and not e.meta_pressed:
+			var base = KEYMAP.get(e.physical_keycode, "")
+			if base == "": return   # unmapped keys behave normally
+			insert_text_at_caret(UPPER.get(base, base) if (e.shift_pressed and base != JINKIM) else base)
+			accept_event()
 var show_label = true
 const SIDE_FRAC = 0.22
 var label_mode = "auto"   # auto | above | side
@@ -13,7 +34,8 @@ var show = {"ar": true, "mo": true, "cop": true}
 var ratio = 0.61          # share of width for the left (Arabic-letters) column
 var fonts = {}
 var cop_face = "csu"   # csu | noto | legacy
-var cop_uni = false   # true when the Coptic line is drawn from Unicode text (cop_u)
+var cop_uni = false
+var cop_kbd = true   # physical-key Coptic typing in the row editor   # true when the Coptic line is drawn from Unicode text (cop_u)
 var cop_ok = false   # the legacy Coptic font is not shipped; it is loaded from the user's own file or an installed font
 var content: Control
 var bar: PanelContainer
@@ -192,6 +214,36 @@ func _ready():
 				var b = " ".join(str(got.get(i, "")).replace("\n", " ").split(" ", false))
 				if " ".join(a.split(" ", false)) != b: bad += 1; print("MISMATCH ", k, " row ", i)
 		print("PAGEHASH ", JSON.stringify(pages).sha256_text()); print("VERIFY rows=", data.size(), " pages=", pages.size(), " mismatches=", bad, " max_fill=", max_fill, " at_page_index=", max_page)
+	if "--kbdtest" in args:
+		_edit_row(0); await get_tree().process_frame; await get_tree().process_frame
+		var ew = get_children().filter(func(c): return c is Window and c.title == "Edit row")[0]
+		var ce: TextEdit = ew.find_child("CopU", true, false)
+		var seq = [[KEY_Q, false], [KEY_W, false], [KEY_PERIOD, false], [KEY_A, true], [KEY_BRACKETRIGHT, false], [KEY_M, false], [KEY_SEMICOLON, true]]
+		for pr in seq:
+			var e2 = InputEventKey.new(); e2.physical_keycode = pr[0]; e2.pressed = true; e2.shift_pressed = pr[1]
+			ce._gui_input(e2)
+		var cbt = ew.find_children("*", "CheckButton", true, false)
+		print("KBD toggle=", cbt[0].button_pressed if cbt.size() > 0 else "none", " kbd_on=", ce.kbd_on)
+		print("KBD physical=", JSON.stringify(ce.text))
+		for b in ew.find_children("*", "Button", true, false):
+			if b.get_meta("ch", "") == "ϣ": b.pressed.emit()
+			elif b.tooltip_text == "jinkim": b.pressed.emit()
+		print("KBD panel=", JSON.stringify(ce.text))
+		for b in ew.find_children("*", "Button", true, false):
+			if b.text == T("Backspace"): b.pressed.emit()
+		print("KBD backspace=", JSON.stringify(ce.text))
+		for b in ew.find_children("*", "Button", true, false):
+			if b.text == "Save": b.pressed.emit()
+		await get_tree().process_frame; await get_tree().process_frame
+		print("KBD saved=", JSON.stringify(corrections))
+		print("KBD settings=", FileAccess.get_file_as_string("user://settings.json") if FileAccess.file_exists("user://settings.json") else "(none)")
+		get_tree().quit(); return
+	if "--kbdshot" in args:
+		_edit_row(int(args[args.find("--kbdshot") + 1]))
+		await get_tree().process_frame; await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(args[args.find("--out") + 1])
+		get_tree().quit(); return
 	if "--out" in args:
 		print("STATE cop_ok=", cop_ok, " show_cop=", show["cop"], " pages=", pages.size(), " page=", page)
 		await get_tree().create_timer(0.8).timeout
@@ -289,7 +341,7 @@ func _load_corrections():
 		var c = corrections.get(_key(d))
 		if c != null: for k in c: d[k] = c[k]
 func _save_row(d):
-	corrections[_key(d)] = {"ar": d.get("ar", ""), "mo": d.get("mo", ""), "cop": d.get("cop", ""), "label": d.get("label", ""), "conf": d.get("conf", "ok"), "role": d.get("role", "plain"), "en": d.get("en", "")}
+	corrections[_key(d)] = {"ar": d.get("ar", ""), "mo": d.get("mo", ""), "cop": d.get("cop_src", d.get("cop", "")), "cop_u": d.get("cop_u", ""), "label": d.get("label", ""), "conf": d.get("conf", "ok"), "role": d.get("role", "plain"), "en": d.get("en", "")}
 	var f = FileAccess.open("user://corrections.json", FileAccess.WRITE)
 	if f != null: f.store_string(JSON.stringify(corrections))
 func _row_op(i, op):
@@ -336,14 +388,46 @@ func _review_refresh():
 		var eb = Button.new(); eb.text = "Edit text"; eb.pressed.connect(func(): _edit_row(i)); hb2.add_child(eb)
 func _edit_row(i):
 	var d = data[i]
-	var w = Window.new(); w.title = "Edit row"; w.size = Vector2i(900, 560); w.close_requested.connect(func(): w.queue_free()); add_child(w)
+	var w = Window.new(); w.title = "Edit row"; w.size = Vector2i(1000, 700); w.position = Vector2i(140, 8); w.close_requested.connect(func(): w.queue_free()); add_child(w)
 	var v = VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); w.add_child(v)
 	var edits = {}
-	for pair in [["label", "Speaker label (only if it is in the deck)"], ["cop", "Coptic (legacy font text)"], ["mo", "Coptic in Arabic letters"], ["ar", "Arabic"]]:
+	var cop_te: TextEdit = null
+	for pair in [["label", "Speaker label (only if it is in the deck)"], ["cop_u", "Coptic (Coptic letters, shown in the presentation)"], ["cop", "Coptic (legacy font text)"], ["mo", "Coptic in Arabic letters"], ["ar", "Arabic"]]:
 		var l = Label.new(); l.text = pair[1]; v.add_child(l)
-		var te = TextEdit.new(); te.text = str(d.get(pair[0], "")); te.custom_minimum_size = Vector2(860, 90); te.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(te); edits[pair[0]] = te
+		var te = CopEdit.new() if pair[0] == "cop_u" else TextEdit.new()
+		te.text = str(d.get(pair[0], "")); te.custom_minimum_size = Vector2(960, 56); te.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(te); edits[pair[0]] = te
+		if pair[0] == "cop_u":
+			te.name = "CopU"; te.kbd_on = cop_kbd; cop_te = te
+			var kf = fonts.get("cop") if fonts.get("cop") != null else load("res://fonts/NotoSansCoptic-Regular.ttf")
+			if kf != null: te.add_theme_font_override("font", kf)
+	# on-screen Coptic keyboard, same letter placement as the Gboard Coptic keyboard
+	var kb_toggle = CheckButton.new(); kb_toggle.text = T("Coptic keyboard (type Coptic with the QWERTY keys)"); kb_toggle.button_pressed = cop_kbd
+	kb_toggle.toggled.connect(func(on): cop_kbd = on; cop_te.kbd_on = on; _save_settings()); v.add_child(kb_toggle)
+	var kf2 = fonts.get("cop") if fonts.get("cop") != null else load("res://fonts/NotoSansCoptic-Regular.ttf")
+	var shift = {"on": false}
+	var letter_btns = []
+	for row in CopEdit.PANEL_ROWS:
+		var hb = HBoxContainer.new(); hb.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_child(hb)
+		if row == CopEdit.PANEL_ROWS[2]:
+			var sh = Button.new(); sh.text = T("Shift"); sh.toggle_mode = true; sh.custom_minimum_size = Vector2(76, 40)
+			sh.toggled.connect(func(on): shift.on = on; for b in letter_btns: b.text = CopEdit.UPPER.get(b.get_meta("ch"), b.get_meta("ch")) if on else b.get_meta("ch")); hb.add_child(sh)
+		for ch in row:
+			var b = Button.new(); b.text = ch; b.set_meta("ch", ch); b.custom_minimum_size = Vector2(62, 40)
+			if kf2 != null: b.add_theme_font_override("font", kf2)
+			b.pressed.connect(func(): cop_te.insert_text_at_caret(CopEdit.UPPER.get(ch, ch) if shift.on else ch); cop_te.grab_focus())
+			hb.add_child(b); letter_btns.append(b)
+		if row == CopEdit.PANEL_ROWS[2]:
+			var jk = Button.new(); jk.text = "\u25cc" + CopEdit.JINKIM; jk.tooltip_text = "jinkim"; jk.custom_minimum_size = Vector2(62, 40)
+			if kf2 != null: jk.add_theme_font_override("font", kf2)
+			jk.pressed.connect(func(): cop_te.insert_text_at_caret(CopEdit.JINKIM); cop_te.grab_focus()); hb.add_child(jk)
+			var bs = Button.new(); bs.text = T("Backspace"); bs.custom_minimum_size = Vector2(96, 40)
+			bs.pressed.connect(func(): cop_te.backspace(); cop_te.grab_focus()); hb.add_child(bs)
+	var hb4 = HBoxContainer.new(); hb4.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_child(hb4)
+	var sp = Button.new(); sp.text = T("Space"); sp.custom_minimum_size = Vector2(320, 40)
+	sp.pressed.connect(func(): cop_te.insert_text_at_caret(" "); cop_te.grab_focus()); hb4.add_child(sp)
 	var ok = Button.new(); ok.text = "Save"; ok.pressed.connect(func():
 		for k in edits: d[k] = edits[k].text
+		d["cop_src"] = d.get("cop", ""); _cop_apply(d)
 		d["conf"] = "ok"; _save_row(d); w.queue_free(); _repaginate(); _review_refresh()); v.add_child(ok)
 func _open_review():
 	if review_win != null and is_instance_valid(review_win): review_win.queue_free()
@@ -351,7 +435,7 @@ func _open_review():
 	review_win.close_requested.connect(func(): review_win.queue_free()); add_child(review_win); _review_refresh()
 var keys = {}
 var lang = "en"   # interface language: en | ar (more can be added)
-const STR_AR = {'Settings (saved automatically)': 'الإعدادات (تُحفظ تلقائيًا)', 'Arabic text size': 'حجم النص العربي', 'Coptic (Arabic letters) text size': 'حجم القبطي بالحروف العربية', 'Coptic text size': 'حجم النص القبطي', 'Width of the letters column': 'عرض عمود الحروف', 'Line spacing': 'تباعد الأسطر', 'Divide each row automatically': 'تقسيم كل سطر تلقائيًا', 'Same divider and label position for all rows of a slide': 'نفس الفاصل وموضع العنوان لكل سطور الشريحة', 'Show speaker labels': 'إظهار أسماء المتكلمين', 'Show Arabic': 'إظهار العربية', 'Show Coptic in Arabic letters': 'إظهار القبطي بالحروف العربية', 'Show Coptic': 'إظهار القبطي', 'Reset all saved row dividers': 'إعادة ضبط كل الفواصل المحفوظة', 'Keyboard shortcuts (click a key name to change it, then press the new key)': 'اختصارات لوحة المفاتيح (اضغط على اسم المفتاح ثم اضغط المفتاح الجديد)', 'Reset shortcuts to defaults': 'إعادة الاختصارات إلى الافتراضي', 'Mouse: left click on the page = next, wheel down = next, wheel up = previous': 'الفأرة: ضغطة يسار = التالي، عجلة لأسفل = التالي، عجلة لأعلى = السابق', 'Phrases that are never split across lines (one per line)': 'عبارات لا تُقسم بين سطرين (عبارة في كل سطر)', 'Save phrases': 'حفظ العبارات', 'Reset to defaults': 'إعادة الكل إلى الافتراضي', 'Interface language': 'لغة الواجهة', 'Next page': 'الصفحة التالية', 'Previous page': 'الصفحة السابقة', 'Open a prayer pack': 'فتح حزمة صلوات', 'Service (date and files)': 'الخدمة (التاريخ والملفات)', 'Paste prayer text': 'لصق نص صلاة', 'Edit mode': 'وضع التحرير', 'Settings': 'الإعدادات', 'Full screen': 'ملء الشاشة', 'Press a key...': 'اضغط مفتاحًا...', '(none)': '(لا شيء)', 'Shortcut change cancelled.': 'أُلغي تغيير الاختصار.', 'Shortcuts reset to defaults.': 'أُعيدت الاختصارات إلى الافتراضي.', 'Arabic': 'العربية', 'Coptic (Arabic letters)': 'القبطي بالحروف العربية', 'Coptic': 'القبطي', 'Open': 'فتح', 'Library': 'المكتبة', 'Paste': 'لصق', 'Review': 'المراجعة', 'Coptic font: loaded': 'الخط القبطي: محمّل', 'Coptic font: not loaded. The Coptic line stays hidden until a legacy Coptic font (for example CS New Athanasius) is installed on this computer.': 'الخط القبطي غير محمّل. يبقى السطر القبطي مخفيًا حتى يُثبَّت خط قبطي قديم (مثل CS New Athanasius) على هذا الجهاز.', 'English': 'الإنجليزية'}
+const STR_AR = {'Settings (saved automatically)': 'الإعدادات (تُحفظ تلقائيًا)', 'Arabic text size': 'حجم النص العربي', 'Coptic (Arabic letters) text size': 'حجم القبطي بالحروف العربية', 'Coptic text size': 'حجم النص القبطي', 'Width of the letters column': 'عرض عمود الحروف', 'Line spacing': 'تباعد الأسطر', 'Divide each row automatically': 'تقسيم كل سطر تلقائيًا', 'Same divider and label position for all rows of a slide': 'نفس الفاصل وموضع العنوان لكل سطور الشريحة', 'Show speaker labels': 'إظهار أسماء المتكلمين', 'Show Arabic': 'إظهار العربية', 'Show Coptic in Arabic letters': 'إظهار القبطي بالحروف العربية', 'Show Coptic': 'إظهار القبطي', 'Reset all saved row dividers': 'إعادة ضبط كل الفواصل المحفوظة', 'Keyboard shortcuts (click a key name to change it, then press the new key)': 'اختصارات لوحة المفاتيح (اضغط على اسم المفتاح ثم اضغط المفتاح الجديد)', 'Reset shortcuts to defaults': 'إعادة الاختصارات إلى الافتراضي', 'Mouse: left click on the page = next, wheel down = next, wheel up = previous': 'الفأرة: ضغطة يسار = التالي، عجلة لأسفل = التالي، عجلة لأعلى = السابق', 'Phrases that are never split across lines (one per line)': 'عبارات لا تُقسم بين سطرين (عبارة في كل سطر)', 'Save phrases': 'حفظ العبارات', 'Reset to defaults': 'إعادة الكل إلى الافتراضي', 'Interface language': 'لغة الواجهة', 'Next page': 'الصفحة التالية', 'Previous page': 'الصفحة السابقة', 'Open a prayer pack': 'فتح حزمة صلوات', 'Service (date and files)': 'الخدمة (التاريخ والملفات)', 'Paste prayer text': 'لصق نص صلاة', 'Edit mode': 'وضع التحرير', 'Settings': 'الإعدادات', 'Full screen': 'ملء الشاشة', 'Press a key...': 'اضغط مفتاحًا...', '(none)': '(لا شيء)', 'Shortcut change cancelled.': 'أُلغي تغيير الاختصار.', 'Shortcuts reset to defaults.': 'أُعيدت الاختصارات إلى الافتراضي.', 'Arabic': 'العربية', 'Coptic (Arabic letters)': 'القبطي بالحروف العربية', 'Coptic': 'القبطي', 'Open': 'فتح', 'Library': 'المكتبة', 'Paste': 'لصق', 'Review': 'المراجعة', 'Coptic font: loaded': 'الخط القبطي: محمّل', 'Coptic font: not loaded. The Coptic line stays hidden until a legacy Coptic font (for example CS New Athanasius) is installed on this computer.': 'الخط القبطي غير محمّل. يبقى السطر القبطي مخفيًا حتى يُثبَّت خط قبطي قديم (مثل CS New Athanasius) على هذا الجهاز.', 'English': 'الإنجليزية', 'Coptic keyboard (type Coptic with the QWERTY keys)': 'لوحة مفاتيح قبطية (اكتب القبطي بمفاتيح QWERTY)', 'Shift': 'أحرف كبيرة', 'Backspace': 'مسح', 'Space': 'مسافة'}
 func T(k):
 	if lang == "ar" and STR_AR.has(k): return STR_AR[k]
 	return k
@@ -971,7 +1055,7 @@ func _col(text, key, w, color, n):
 # ---------- remembered settings + settings page ----------
 const SETTINGS_DEFAULT = {"ts_ar": 1.0, "ts_mo": 1.0, "ts_cop": 1.0, "ratio": 0.61, "pitch": 1.2, "auto_split": true, "align_slide": true, "show_label": true, "show_ar": true, "show_mo": true, "show_cop": true}
 func _settings_dict():
-	return {"pts": pts, "ts_ar": pts["ar"] / 80.0, "ts_mo": pts["mo"] / 80.0, "ts_cop": pts["cop"] / 28.0, "ratio": ratio, "pitch": pitchk, "auto_split": auto_split, "align_slide": align_slide, "show_label": show_label, "show_ar": show["ar"], "show_mo": show["mo"], "show_cop": show["cop"], "keys": keys, "lang": lang, "cop_face": cop_face}
+	return {"pts": pts, "ts_ar": pts["ar"] / 80.0, "ts_mo": pts["mo"] / 80.0, "ts_cop": pts["cop"] / 28.0, "ratio": ratio, "pitch": pitchk, "auto_split": auto_split, "align_slide": align_slide, "show_label": show_label, "show_ar": show["ar"], "show_mo": show["mo"], "show_cop": show["cop"], "keys": keys, "lang": lang, "cop_face": cop_face, "cop_kbd": cop_kbd}
 func _apply_settings(d):
 	if d.has("pts") and typeof(d["pts"]) == TYPE_DICTIONARY:
 		pts = {"ar": int(d["pts"].get("ar", 60)), "mo": int(d["pts"].get("mo", 60)), "cop": int(d["pts"].get("cop", 28))}
@@ -982,6 +1066,7 @@ func _apply_settings(d):
 	lang = str(d.get("lang", "en"))
 	cop_face = str(d.get("cop_face", "csu"))
 	if cop_face not in ["csu", "noto", "legacy"]: cop_face = "csu"
+	cop_kbd = bool(d.get("cop_kbd", true))
 	if d.has("keys") and typeof(d["keys"]) == TYPE_DICTIONARY:
 		var kk = {}
 		for a in d["keys"]:

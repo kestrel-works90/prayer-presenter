@@ -92,7 +92,7 @@ Coptic 28 pt.
   bottom of a slide clickable, jumping to the linked slide.
 - Editable text: edit any row outside fullscreen, with edits layered over the read-only
   library as a profile that can be exported and shared.
-- More profiles per user, per-row operator notes, legacy Coptic typing.
+- More profiles per user, per-row operator notes.
 - Text colour per speaker and per language, background colour, and a background image
   chosen from the device.
 - More interface languages.
@@ -100,3 +100,5 @@ Coptic 28 pt.
 
 ## Coptic text
 Coptic is drawn from Unicode text with CSU Avva Shenouda (default) or Noto Sans Coptic, chosen in Settings. Library rows carry `cop_u` converted by `cs2u.py` from the CS encoding. Rows with characters that could not be mapped are listed in the review list (edit mode). The mapping was built by eye and phonetics and has no independent verification yet. See FONTS.md for credits.
+
+The row editor (Edit mode, then Edit text on a row) has a Coptic field with its own keyboard: an on-screen panel with the same letter placement as the Gboard Coptic keyboard, and an optional physical-key layer where QWERTY keys type Coptic (q=ⲑ, w=ⲱ, e=ⲉ, ... , [=ⲝ, ]=ϣ, ;=ϯ, '=ϩ, \=ϧ, ,=ⲋ, .=jinkim; Shift for capitals). Pasted Unicode Coptic is accepted as is.
