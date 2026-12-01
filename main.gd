@@ -59,7 +59,7 @@ func _ready():
 	args = OS.get_cmdline_user_args()
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://long.json" if "--long" in args else ("res://cmp3.json" if "--cmp3" in args else "res://cmp2.json" if "--cmp2" in args else ("res://cmp.json" if "--cmp" in args else "res://data.json"))))
 	if typeof(data) == TYPE_DICTIONARY: data = [data]
-	_load_corrections(); _load_dividers(); keys = _key_defaults()
+	_profile_load(); _load_corrections(); _load_dividers(); keys = _key_defaults()
 	_resolve_coptic_font()
 	var base_font = load("res://fonts/arabic.ttf")
 	if base_font == null:   # a source checkout without the bundled font uses an Arabic-capable system font
@@ -260,6 +260,42 @@ func _ready():
 			get_viewport().get_texture().get_image().save_png("/tmp/jump_after.png")
 			print("JUMP after page=", page)
 		get_tree().quit(); return
+	if "--proftest" in args:
+		while _pg_pending: await get_tree().process_frame
+		var ppath = ""
+		if "--open" in args: ppath = args[args.find("--open") + 1]
+		var idx = int(args[args.find("--proftest") + 1])
+		var k0 = _key(data[idx])
+		data[idx]["ar"] = "اختبار تعديل"; _save_row(data[idx])
+		var ni = _row_add(idx, true)
+		data[ni]["ar"] = "صف جديد تجريبي"; data[ni]["mo"] = "صف جديد"; _save_row(data[ni])
+		var knew = _key(data[ni])
+		var mi = _row_move(ni, -1)
+		var kdel = _key(data[idx + 3]); data[idx + 3]["_del"] = true; _save_row(data[idx + 3])
+		print("PROF pack=", pack_file, " fp=", pack_fp, " k0=", k0, " knew=", knew, " kdel=", kdel)
+		var pf = FileAccess.open(_profile_path(), FileAccess.READ)
+		print("PROF saved=", pf.get_as_text() if pf != null else "NONE")
+		if ppath != "":
+			_load_file(ppath)
+			while _pg_pending: await get_tree().process_frame
+			var byk = {}
+			for d2 in data: byk[_key(d2)] = d2
+			print("PROF after reload: edited=", str(byk.get(k0, {}).get("ar", "MISSING")))
+			print("PROF after reload: added at=", data.find(byk.get(knew, {})), " ar=", str(byk.get(knew, {}).get("ar", "MISSING")))
+			print("PROF after reload: deleted _del=", str(byk.get(kdel, {}).get("_del", "MISSING")))
+			print("PROF order head=", str([_key(data[0]), _key(data[1]), _key(data[2])]))
+		get_tree().quit(); return
+	if "--imptest" in args:
+		while _pg_pending: await get_tree().process_frame
+		_profile_export("/tmp/prof_export.json")
+		var ej = JSON.parse_string(FileAccess.get_file_as_string("/tmp/prof_export.json"))
+		ej["packs"][pack_file]["entries"]["b0gus|1|0"] = {"ar": "x", "mo": "y"}
+		var fw = FileAccess.open("/tmp/prof_export.json", FileAccess.WRITE); fw.store_string(JSON.stringify(ej)); fw = null
+		profile = {"name": "My edits", "app": APP_VER, "packs": {}}; _profile_save()
+		var ierr = _profile_import("/tmp/prof_export.json")
+		var pe = profile["packs"].get(pack_file, {}).get("entries", {})
+		print("IMP err='", ierr, "' entries=", pe.size(), " has_bogus=", pe.has("b0gus|1|0"), " needs_review=", needs_review.size(), " warn_empty=", pack_warn == "")
+		get_tree().quit(); return
 	if "--kbdshot" in args:
 		_edit_row(int(args[args.find("--kbdshot") + 1]))
 		await get_tree().process_frame; await get_tree().process_frame
@@ -351,21 +387,191 @@ func _rcol(r):
 # ---------- operator review / edit (never shown in the presentation view except the thin amber marker in edit mode) ----------
 var edit_mode = false
 var corrections = {}
+var profile = {}          # "My edits" profile: overlay JSON, never writes to library packs
+var base_rows = {}        # key -> pristine pack row, captured before any overlay
+var pack_file = ""        # basename of the open pack ("" for pasted text)
+var pack_fp = ""          # md5 fingerprint of the open pack file
+var needs_review = []     # imported overlay keys with no matching row in the open pack
+var pack_warn = ""        # fingerprint mismatch warning for the open pack
+const APP_VER = "v0.44"
+const PROFILE_FIELDS = ["ar", "mo", "cop", "cop_u", "label", "en", "role", "conf"]
 var review_win: Window
 func _key(d): return str(d["_k"]) if d.has("_k") else str(d["key"]) if d.has("key") else (str(d.get("ar", "")) + "|" + str(d.get("mo", ""))).md5_text()
+func _profile_path(): return "user://profiles/My edits.json"
+func _profile_load():
+	profile = {}
+	var f = FileAccess.open(_profile_path(), FileAccess.READ) if FileAccess.file_exists(_profile_path()) else null
+	if f != null:
+		var v = JSON.parse_string(f.get_as_text())
+		if typeof(v) == TYPE_DICTIONARY: profile = v
+	if not profile.has("name"): profile = {"name": "My edits", "created": Time.get_datetime_string_from_system(true, true), "app": APP_VER, "packs": {}}
+	if not profile.has("packs") or typeof(profile["packs"]) != TYPE_DICTIONARY: profile["packs"] = {}
+func _profile_save():
+	profile["modified"] = Time.get_datetime_string_from_system(true, true)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://profiles"))
+	var f = FileAccess.open(_profile_path(), FileAccess.WRITE)
+	if f != null: f.store_string(JSON.stringify(profile, "  "))
+func _profile_pack(create = true):
+	if pack_file == "": return {}
+	if not profile.has("packs"): profile["packs"] = {}
+	var p = profile["packs"].get(pack_file, null)
+	if p == null:
+		if not create: return {}
+		p = {"fingerprint": pack_fp, "entries": {}}
+		profile["packs"][pack_file] = p
+	if not p.has("entries") or typeof(p["entries"]) != TYPE_DICTIONARY: p["entries"] = {}
+	return p
+func _profile_entry_set(k, entry):
+	var p = _profile_pack()
+	if p.is_empty(): return
+	if entry.is_empty(): p["entries"].erase(k)
+	else: p["entries"][k] = entry
+func _diff_row(base, d):
+	# only the fields that differ from the pristine pack row
+	var out = {}
+	for k in PROFILE_FIELDS:
+		var bv = str(base.get(k, "")); var dv = str(d.get("cop_src", d.get("cop", ""))) if k == "cop" else str(d.get(k, ""))
+		if bv != dv: out[k] = dv
+	return out
+func _profile_apply():
+	needs_review = []; pack_warn = ""
+	if pack_file == "": return
+	var p = _profile_pack(false)
+	if p.is_empty(): return
+	if str(p.get("fingerprint", "")) != "" and pack_fp != "" and str(p["fingerprint"]) != pack_fp:
+		pack_warn = "This pack changed since the profile was saved (fingerprint mismatch). Edits were applied by row key; check the flagged rows."
+	var by_key = {}
+	for i in data.size(): by_key[_key(data[i])] = i
+	for k in p["entries"]:
+		var e = p["entries"][k]
+		if typeof(e) != TYPE_DICTIONARY: continue
+		if e.get("added", false):
+			if not by_key.has(k):
+				var nr = {"role": "plain", "color": "", "label": "", "cop": "", "cop_u": "", "mo": "", "ar": "", "en": "", "conf": "ok", "key": k, "_k": k, "_added": true, "src": {}}
+				for kk in e:
+					if kk != "added": nr[kk] = e[kk]
+				data.append(nr); by_key[k] = data.size() - 1; base_rows[k] = {"key": k, "_k": k}
+			continue
+		if not by_key.has(k): needs_review.append(k); continue
+		if e.get("deleted", false): data[by_key[k]]["_del"] = true; continue
+		for kk in e: data[by_key[k]][kk] = e[kk]
+	var order = p.get("order", [])
+	if typeof(order) == TYPE_ARRAY and order.size() > 0:
+		var pos = {}
+		for i2 in order.size(): pos[str(order[i2])] = i2
+		var in_list = []; var rest = []
+		for d2 in data:
+			if pos.has(_key(d2)): in_list.append(d2)
+			else: rest.append(d2)
+		in_list.sort_custom(func(a, b): return pos[_key(a)] < pos[_key(b)])
+		data = in_list + rest
 func _load_corrections():
+	base_rows = {}
+	for d in data:
+		if not d.has("_k"): d["_k"] = _key(d)
+		base_rows[_key(d)] = d.duplicate(true)
 	var f = FileAccess.open("user://corrections.json", FileAccess.READ) if FileAccess.file_exists("user://corrections.json") else null
+	corrections = {}
 	if f != null:
 		var v = JSON.parse_string(f.get_as_text())
 		if typeof(v) == TYPE_DICTIONARY: corrections = v
+	# migrate this pack's legacy corrections into the profile, then drop them from corrections.json
+	var migrated = false
 	for d in data:
-		if not d.has("_k"): d["_k"] = _key(d)
 		var c = corrections.get(_key(d))
-		if c != null: for k in c: d[k] = c[k]
+		if c != null:
+			for k in c: d[k] = c[k]
+			_profile_entry_set(_key(d), _diff_row(base_rows[_key(d)], d)); corrections.erase(_key(d)); migrated = true
+	if migrated:
+		var f2 = FileAccess.open("user://corrections.json", FileAccess.WRITE)
+		if f2 != null: f2.store_string(JSON.stringify(corrections))
+		_profile_save()
+	_profile_apply()
 func _save_row(d):
-	corrections[_key(d)] = {"ar": d.get("ar", ""), "mo": d.get("mo", ""), "cop": d.get("cop_src", d.get("cop", "")), "cop_u": d.get("cop_u", ""), "label": d.get("label", ""), "conf": d.get("conf", "ok"), "role": d.get("role", "plain"), "en": d.get("en", "")}
+	var k = _key(d)
+	if pack_file != "" and base_rows.has(k):
+		corrections.erase(k)   # fully moved to the profile
+		var f = FileAccess.open("user://corrections.json", FileAccess.WRITE)
+		if f != null: f.store_string(JSON.stringify(corrections))
+		if d.get("_del", false): _profile_entry_set(k, {"deleted": true})
+		elif d.get("_added", false):
+			var e2 = {"added": true}
+			for kk in PROFILE_FIELDS: e2[kk] = str(d.get("cop_src", d.get("cop", ""))) if kk == "cop" else str(d.get(kk, ""))
+			_profile_entry_set(k, e2)
+		else: _profile_entry_set(k, _diff_row(base_rows[k], d))
+		_profile_save(); return
+	corrections[k] = {"ar": d.get("ar", ""), "mo": d.get("mo", ""), "cop": d.get("cop_src", d.get("cop", "")), "cop_u": d.get("cop_u", ""), "label": d.get("label", ""), "conf": d.get("conf", "ok"), "role": d.get("role", "plain"), "en": d.get("en", "")}
 	var f = FileAccess.open("user://corrections.json", FileAccess.WRITE)
 	if f != null: f.store_string(JSON.stringify(corrections))
+func _row_revert(d):
+	var k = _key(d)
+	if base_rows.has(k):
+		var b = base_rows[k]
+		for kk in PROFILE_FIELDS: d[kk] = b.get(kk, "")
+		d["cop_src"] = d.get("cop", ""); _cop_apply(d)
+	d["_del"] = false
+	corrections.erase(k)
+	var f = FileAccess.open("user://corrections.json", FileAccess.WRITE)
+	if f != null: f.store_string(JSON.stringify(corrections))
+	_profile_entry_set(k, {}); _profile_save()
+func _row_add(i, below):
+	# a brand-new row; key gets an "a"-suffixed index so it never collides with pack rows
+	var d0 = data[i]; var sr = d0.get("src", {})
+	var file = str(sr.get("file", "custom")) if typeof(sr) == TYPE_DICTIONARY else "custom"
+	var slide = str(int(sr.get("slide", 0))) if typeof(sr) == TYPE_DICTIONARY else "0"
+	var n = 1; var k = ""
+	while true:
+		k = file + "|" + slide + "|a" + str(n)
+		var clash = false
+		for d2 in data:
+			if _key(d2) == k: clash = true; break
+		if not clash: break
+		n += 1
+	var nr = {"role": "plain", "color": "", "label": "", "cop": "", "cop_u": "", "mo": "", "ar": "", "en": "", "conf": "ok", "key": k, "_k": k, "_added": true, "src": sr if typeof(sr) == TYPE_DICTIONARY else {}}
+	data.insert(i + (1 if below else 0), nr); base_rows[k] = {"key": k, "_k": k}
+	var e = {"added": true}
+	for kk in PROFILE_FIELDS: e[kk] = str(nr.get(kk, ""))
+	_profile_entry_set(k, e); _order_save()
+	return i + (1 if below else 0)
+func _row_move(i, delta):
+	var j = i + delta
+	if j < 0 or j >= data.size(): return i
+	var t = data[i]; data[i] = data[j]; data[j] = t
+	_order_save()
+	return j
+func _order_save():
+	var p = _profile_pack(false)
+	if p.is_empty(): return
+	var order = []
+	for d in data:
+		if not d.get("_del", false): order.append(_key(d))
+	p["order"] = order; _profile_save()
+func _profile_export(path):
+	var f = FileAccess.open(path, FileAccess.WRITE)
+	if f != null: f.store_string(JSON.stringify(profile, "  "))
+func _profile_import(path):
+	var v = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(v) != TYPE_DICTIONARY or typeof(v.get("packs", null)) != TYPE_DICTIONARY: return T("Not a profile file")
+	for pk in v["packs"]:
+		var ip = v["packs"][pk]
+		if typeof(ip) != TYPE_DICTIONARY: continue
+		var lp = profile["packs"].get(pk, null)
+		if lp == null: profile["packs"][pk] = ip
+		else:
+			if not lp.has("entries"): lp["entries"] = {}
+			for k in ip.get("entries", {}): lp["entries"][k] = ip["entries"][k]
+			if ip.has("order"): lp["order"] = ip["order"]
+			if str(ip.get("fingerprint", "")) != "": lp["fingerprint"] = ip["fingerprint"]
+	_profile_save(); _profile_apply(); _repaginate(); _review_refresh()
+	return ""
+func _profile_export_dialog():
+	var fd = FileDialog.new(); fd.file_mode = FileDialog.FILE_MODE_SAVE_FILE; fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.add_filter("*.json", "Profile JSON"); fd.current_file = "My edits.json"; fd.size = Vector2i(900, 560)
+	fd.file_selected.connect(func(p): _profile_export(p)); add_child(fd); fd.popup()
+func _profile_import_dialog():
+	var fd = FileDialog.new(); fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE; fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.add_filter("*.json", "Profile JSON"); fd.size = Vector2i(900, 560)
+	fd.file_selected.connect(func(p): _profile_import(p)); add_child(fd); fd.popup()
 func _row_op(i, op):
 	var d = data[i]
 	if op == "swap":
@@ -380,6 +586,13 @@ func _review_refresh():
 	var sc = ScrollContainer.new(); sc.set_anchors_preset(Control.PRESET_FULL_RECT); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; review_win.add_child(sc)
 	var v = VBoxContainer.new(); v.custom_minimum_size = Vector2(1060, 0); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(v)
 	var hd = Label.new(); hd.text = "Rows on this page (page %d). Corrections are saved and kept next time." % (page + 1); v.add_child(hd)
+	var phb = HBoxContainer.new(); v.add_child(phb)
+	var exb = Button.new(); exb.text = T("Export profile"); exb.pressed.connect(_profile_export_dialog); phb.add_child(exb)
+	var imb = Button.new(); imb.text = T("Import profile"); imb.pressed.connect(_profile_import_dialog); phb.add_child(imb)
+	if pack_warn != "":
+		var wl = Label.new(); wl.text = T(pack_warn); wl.modulate = Color("FFC000"); wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(wl)
+	if needs_review.size() > 0:
+		var nl2 = Label.new(); nl2.text = T("Needs review: %d saved edit(s) whose row is not in this pack anymore" % needs_review.size()) + ": " + " ; ".join(needs_review.slice(0, 4)); nl2.modulate = Color("FFC000"); nl2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(nl2)
 	if pages.size() == 0: return
 	for pr in pages[page]:
 		var i = pr.src; var d = data[i]
@@ -410,7 +623,7 @@ func _review_refresh():
 		var eb = Button.new(); eb.text = "Edit text"; eb.pressed.connect(func(): _edit_row(i)); hb2.add_child(eb)
 func _edit_row(i):
 	var d = data[i]
-	var w = Window.new(); w.title = "Edit row"; w.size = Vector2i(1000, 700); w.position = Vector2i(140, 8); w.close_requested.connect(func(): w.queue_free()); add_child(w)
+	var w = Window.new(); w.title = "Edit row"; w.size = Vector2i(1000, 780); w.position = Vector2i(140, 8); w.close_requested.connect(func(): w.queue_free()); add_child(w)
 	var v = VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); w.add_child(v)
 	var edits = {}
 	var cop_te: TextEdit = null
@@ -451,13 +664,26 @@ func _edit_row(i):
 		for k in edits: d[k] = edits[k].text
 		d["cop_src"] = d.get("cop", ""); _cop_apply(d)
 		d["conf"] = "ok"; _save_row(d); w.queue_free(); _repaginate(); _review_refresh()); v.add_child(ok)
+	var hb5 = HBoxContainer.new(); hb5.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_child(hb5)
+	var rv = Button.new(); rv.text = T("Revert row"); rv.tooltip_text = "Back to the pack text; drops this row's edits"
+	rv.pressed.connect(func(): _row_revert(d); w.queue_free(); _repaginate(); _review_refresh()); hb5.add_child(rv)
+	var dl = Button.new(); dl.text = T("Delete row"); dl.tooltip_text = "Hidden from the presentation; the pack file is never changed"
+	dl.pressed.connect(func(): d["_del"] = true; _save_row(d); w.queue_free(); _repaginate(); _review_refresh()); hb5.add_child(dl)
+	var aa = Button.new(); aa.text = T("Add row above")
+	aa.pressed.connect(func(): var ni = _row_add(i, false); w.queue_free(); _repaginate(); _review_refresh(); _edit_row(ni)); hb5.add_child(aa)
+	var ab = Button.new(); ab.text = T("Add row below")
+	ab.pressed.connect(func(): var ni = _row_add(i, true); w.queue_free(); _repaginate(); _review_refresh(); _edit_row(ni)); hb5.add_child(ab)
+	var mu = Button.new(); mu.text = T("Move up")
+	mu.pressed.connect(func(): var ni = _row_move(i, -1); w.queue_free(); _repaginate(); _review_refresh(); _edit_row(ni)); hb5.add_child(mu)
+	var md = Button.new(); md.text = T("Move down")
+	md.pressed.connect(func(): var ni = _row_move(i, 1); w.queue_free(); _repaginate(); _review_refresh(); _edit_row(ni)); hb5.add_child(md)
 func _open_review():
 	if review_win != null and is_instance_valid(review_win): review_win.queue_free()
 	review_win = Window.new(); review_win.title = "Review rows"; review_win.size = Vector2i(1120, 360); review_win.position = Vector2i(40, 340)
 	review_win.close_requested.connect(func(): review_win.queue_free()); add_child(review_win); _review_refresh()
 var keys = {}
 var lang = "en"   # interface language: en | ar (more can be added)
-const STR_AR = {'Settings (saved automatically)': 'الإعدادات (تُحفظ تلقائيًا)', 'Arabic text size': 'حجم النص العربي', 'Coptic (Arabic letters) text size': 'حجم القبطي بالحروف العربية', 'Coptic text size': 'حجم النص القبطي', 'Width of the letters column': 'عرض عمود الحروف', 'Line spacing': 'تباعد الأسطر', 'Divide each row automatically': 'تقسيم كل سطر تلقائيًا', 'Same divider and label position for all rows of a slide': 'نفس الفاصل وموضع العنوان لكل سطور الشريحة', 'Show speaker labels': 'إظهار أسماء المتكلمين', 'Show Arabic': 'إظهار العربية', 'Show Coptic in Arabic letters': 'إظهار القبطي بالحروف العربية', 'Show Coptic': 'إظهار القبطي', 'Reset all saved row dividers': 'إعادة ضبط كل الفواصل المحفوظة', 'Keyboard shortcuts (click a key name to change it, then press the new key)': 'اختصارات لوحة المفاتيح (اضغط على اسم المفتاح ثم اضغط المفتاح الجديد)', 'Reset shortcuts to defaults': 'إعادة الاختصارات إلى الافتراضي', 'Mouse: left click on the page = next, wheel down = next, wheel up = previous': 'الفأرة: ضغطة يسار = التالي، عجلة لأسفل = التالي، عجلة لأعلى = السابق', 'Phrases that are never split across lines (one per line)': 'عبارات لا تُقسم بين سطرين (عبارة في كل سطر)', 'Save phrases': 'حفظ العبارات', 'Reset to defaults': 'إعادة الكل إلى الافتراضي', 'Interface language': 'لغة الواجهة', 'Next page': 'الصفحة التالية', 'Previous page': 'الصفحة السابقة', 'Open a prayer pack': 'فتح حزمة صلوات', 'Service (date and files)': 'الخدمة (التاريخ والملفات)', 'Paste prayer text': 'لصق نص صلاة', 'Edit mode': 'وضع التحرير', 'Settings': 'الإعدادات', 'Full screen': 'ملء الشاشة', 'Press a key...': 'اضغط مفتاحًا...', '(none)': '(لا شيء)', 'Shortcut change cancelled.': 'أُلغي تغيير الاختصار.', 'Shortcuts reset to defaults.': 'أُعيدت الاختصارات إلى الافتراضي.', 'Arabic': 'العربية', 'Coptic (Arabic letters)': 'القبطي بالحروف العربية', 'Coptic': 'القبطي', 'Open': 'فتح', 'Library': 'المكتبة', 'Paste': 'لصق', 'Review': 'المراجعة', 'Coptic font: loaded': 'الخط القبطي: محمّل', 'Coptic font: not loaded. The Coptic line stays hidden until a legacy Coptic font (for example CS New Athanasius) is installed on this computer.': 'الخط القبطي غير محمّل. يبقى السطر القبطي مخفيًا حتى يُثبَّت خط قبطي قديم (مثل CS New Athanasius) على هذا الجهاز.', 'English': 'الإنجليزية', 'Coptic keyboard (type Coptic with the QWERTY keys)': 'لوحة مفاتيح قبطية (اكتب القبطي بمفاتيح QWERTY)', 'Shift': 'أحرف كبيرة', 'Backspace': 'مسح', 'Space': 'مسافة'}
+const STR_AR = {'Settings (saved automatically)': 'الإعدادات (تُحفظ تلقائيًا)', 'Arabic text size': 'حجم النص العربي', 'Coptic (Arabic letters) text size': 'حجم القبطي بالحروف العربية', 'Coptic text size': 'حجم النص القبطي', 'Width of the letters column': 'عرض عمود الحروف', 'Line spacing': 'تباعد الأسطر', 'Divide each row automatically': 'تقسيم كل سطر تلقائيًا', 'Same divider and label position for all rows of a slide': 'نفس الفاصل وموضع العنوان لكل سطور الشريحة', 'Show speaker labels': 'إظهار أسماء المتكلمين', 'Show Arabic': 'إظهار العربية', 'Show Coptic in Arabic letters': 'إظهار القبطي بالحروف العربية', 'Show Coptic': 'إظهار القبطي', 'Reset all saved row dividers': 'إعادة ضبط كل الفواصل المحفوظة', 'Keyboard shortcuts (click a key name to change it, then press the new key)': 'اختصارات لوحة المفاتيح (اضغط على اسم المفتاح ثم اضغط المفتاح الجديد)', 'Reset shortcuts to defaults': 'إعادة الاختصارات إلى الافتراضي', 'Mouse: left click on the page = next, wheel down = next, wheel up = previous': 'الفأرة: ضغطة يسار = التالي، عجلة لأسفل = التالي، عجلة لأعلى = السابق', 'Phrases that are never split across lines (one per line)': 'عبارات لا تُقسم بين سطرين (عبارة في كل سطر)', 'Save phrases': 'حفظ العبارات', 'Reset to defaults': 'إعادة الكل إلى الافتراضي', 'Interface language': 'لغة الواجهة', 'Next page': 'الصفحة التالية', 'Previous page': 'الصفحة السابقة', 'Open a prayer pack': 'فتح حزمة صلوات', 'Service (date and files)': 'الخدمة (التاريخ والملفات)', 'Paste prayer text': 'لصق نص صلاة', 'Edit mode': 'وضع التحرير', 'Settings': 'الإعدادات', 'Full screen': 'ملء الشاشة', 'Press a key...': 'اضغط مفتاحًا...', '(none)': '(لا شيء)', 'Shortcut change cancelled.': 'أُلغي تغيير الاختصار.', 'Shortcuts reset to defaults.': 'أُعيدت الاختصارات إلى الافتراضي.', 'Arabic': 'العربية', 'Coptic (Arabic letters)': 'القبطي بالحروف العربية', 'Coptic': 'القبطي', 'Open': 'فتح', 'Library': 'المكتبة', 'Paste': 'لصق', 'Review': 'المراجعة', 'Coptic font: loaded': 'الخط القبطي: محمّل', 'Coptic font: not loaded. The Coptic line stays hidden until a legacy Coptic font (for example CS New Athanasius) is installed on this computer.': 'الخط القبطي غير محمّل. يبقى السطر القبطي مخفيًا حتى يُثبَّت خط قبطي قديم (مثل CS New Athanasius) على هذا الجهاز.', 'English': 'الإنجليزية', 'Coptic keyboard (type Coptic with the QWERTY keys)': 'لوحة مفاتيح قبطية (اكتب القبطي بمفاتيح QWERTY)', 'Shift': 'أحرف كبيرة', 'Backspace': 'مسح', 'Space': 'مسافة', 'Revert row': 'استرجاع السطر', 'Delete row': 'حذف السطر', 'Add row above': 'إضافة سطر أعلى', 'Add row below': 'إضافة سطر أسفل', 'Move up': 'تحريك لأعلى', 'Move down': 'تحريك لأسفل', 'Export profile': 'تصدير الملف الشخصي', 'Import profile': 'استيراد ملف شخصي', 'Not a profile file': 'الملف ليس ملفًا شخصيًا صالحًا', 'Needs review: %d saved edit(s) whose row is not in this pack anymore': 'يحتاج مراجعة: %d تعديلًا محفوظًا لأسطر لم تعد موجودة في هذه الحزمة', 'This pack changed since the profile was saved (fingerprint mismatch). Edits were applied by row key; check the flagged rows.': 'تغيّرت هذه الحزمة منذ حفظ الملف الشخصي. طُبقت التعديلات بمفاتيح الأسطر؛ راجع الأسطر المعلَّمة.'}
 func T(k):
 	if lang == "ar" and STR_AR.has(k): return STR_AR[k]
 	return k
@@ -782,6 +1008,7 @@ func _paginate_step(count):
 		if i > _pg_i and count < data.size() and Time.get_ticks_msec() - started > 25:
 			stop = i; break
 		if data[i].get("role", "") == "review": continue   # unplaced source text lives in the review panel only
+		if data[i].get("_del", false): continue   # deleted by the user's profile overlay
 		var r = data[i].duplicate(); r["gsrc"] = data[i].get("src", null); r["src"] = i
 		wd = _wd_r(r)
 		var h = _row_h(r, wd)
@@ -1243,6 +1470,8 @@ func _load_file(path):
 	if typeof(v) != TYPE_ARRAY or v.size() == 0:
 		print("OPEN FAILED ", path); return false
 	var t0 = Time.get_ticks_msec()
+	pack_file = path.get_file() if path.ends_with(".json") else ""
+	pack_fp = FileAccess.get_md5(path) if pack_file != "" else ""
 	data = _tidy_rows(v); _grp_sig = -1; _ar_cache = {}; _doc_ratio = -1.0; _load_corrections(); manual = {}; _paginate(); page = 0; _render()
 
 	print("LOAD rows=", data.size(), " pages=", pages.size(), " ms=", Time.get_ticks_msec() - t0)
