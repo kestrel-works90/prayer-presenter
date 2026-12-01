@@ -623,8 +623,10 @@ func _review_refresh():
 		var eb = Button.new(); eb.text = "Edit text"; eb.pressed.connect(func(): _edit_row(i)); hb2.add_child(eb)
 func _edit_row(i):
 	var d = data[i]
-	var w = Window.new(); w.title = "Edit row"; w.size = Vector2i(1000, 780); w.position = Vector2i(140, 8); w.close_requested.connect(func(): w.queue_free()); add_child(w)
-	var v = VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); w.add_child(v)
+	var w = Window.new(); w.title = "Edit row"; w.position = Vector2i(140, 8)
+	var scr = DisplayServer.screen_get_size(); w.size = Vector2i(mini(1000, scr.x - 160), mini(780, scr.y - 16)); w.close_requested.connect(func(): w.queue_free()); add_child(w)
+	var esc = ScrollContainer.new(); esc.set_anchors_preset(Control.PRESET_FULL_RECT); w.add_child(esc)
+	var v = VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; esc.add_child(v)
 	var edits = {}
 	var cop_te: TextEdit = null
 	for pair in [["label", "Speaker label (only if it is in the deck)"], ["cop_u", "Coptic (Coptic letters, shown in the presentation)"], ["cop", "Coptic (legacy font text)"], ["mo", "Coptic in Arabic letters"], ["ar", "Arabic"]]:
@@ -1093,7 +1095,7 @@ func _page_fix(cur):
 # ---------- drawing ----------
 func _mk(text, key, w, color):
 	var l = Label.new(); l.text = text; l.add_theme_font_override("font", fonts[key]); l.add_theme_font_size_override("font_size", int(_fs(key)))
-	l.add_theme_constant_override("line_spacing", -28)
+	l.add_theme_constant_override("line_spacing", -28 if key != "cop" else -int(max(4.0, _fs("cop") * 0.25)))
 	l.add_theme_color_override("font_color", color); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.custom_minimum_size.x = w; l.size.x = w
 	l.language = "cop" if key == "cop" else "ar"
