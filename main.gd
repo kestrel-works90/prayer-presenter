@@ -903,9 +903,19 @@ func _render():
 			pc2.add_theme_stylebox_override("panel", sb2); pc2.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			var hb2 = HBoxContainer.new(); hb2.add_theme_constant_override("separation", 10)
 			var txt2 = str(r.ar).strip_edges(); var rest = txt2.substr(3).strip_edges()
-			var hl = _mk("لحن", "ar", 0.0, AMBER); hl.autowrap_mode = TextServer.AUTOWRAP_OFF; hl.custom_minimum_size.x = _tw("لحن", "ar", _fs("ar")) + 8; hb2.add_child(hl)
+			var hl = _mk("لحن", "ar", 0.0, AMBER); hl.autowrap_mode = TextServer.AUTOWRAP_OFF; hl.custom_minimum_size.x = _tw("لحن", "ar", _fs("ar")) + 8; hl.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; hb2.add_child(hl)
 			if rest != "":
-				var rl2 = _mk(rest, "ar", 0.0, Color.WHITE); rl2.autowrap_mode = TextServer.AUTOWRAP_OFF; rl2.custom_minimum_size.x = _tw(rest, "ar", _fs("ar")) + 8; hb2.add_child(rl2)
+				var avail_hb = size.x - 2 * MARGIN - hl.custom_minimum_size.x - 46   # page width minus prefix, border padding, separation
+				var rl2 = _mk(rest, "ar", 0.0, Color.WHITE)
+				if _tw(rest, "ar", _fs("ar")) + 8 > avail_hb:
+					# long name: box fills the page width and the text wraps inside it
+					rl2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					rl2.custom_minimum_size.x = avail_hb
+					rl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					pc2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				else:
+					rl2.autowrap_mode = TextServer.AUTOWRAP_OFF; rl2.custom_minimum_size.x = _tw(rest, "ar", _fs("ar")) + 8
+				hb2.add_child(rl2)
 			pc2.add_child(hb2); v.add_child(pc2)
 			if r.has("jumps") and r["jumps"].size() > 0:
 				pc2.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
